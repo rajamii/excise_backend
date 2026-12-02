@@ -77,11 +77,21 @@ class DMSService:
         if self._grid_fs is not None:
             return self._grid_fs
         try:
-            self._mongo_client = MongoClient(self.mongo_uri, serverSelectionTimeoutMS=1000)
+            self._mongo_client = MongoClient(
+                self.mongo_uri,
+                serverSelectionTimeoutMS=1000,
+                maxPoolSize=100,
+                minPoolSize=5,
+            )
             self._mongo_client.admin.command('ping')
             db = self._mongo_client[self.mongo_db_name]
             self.mongo_db = db
             self._grid_fs = gridfs.GridFS(db)
+            try:
+                db["fs.files"].create_index([("application_id", 1), ("document_field", 1)], background=True)
+                db["fs.files"].create_index([("mrn", 1)], background=True)
+            except Exception:
+                pass
             return self._grid_fs
         except Exception as exc:
             print(f"[DMS WARNING] MongoDB connection failed: {exc}")
@@ -104,6 +114,14 @@ class DMSService:
                 mdb = self._mongo_client[self.mongo_db_name]
             if mdb is not None:
                 self._temp_grid_fs = gridfs.GridFS(mdb, collection='fs_temp')
+                try:
+                    mdb["fs_temp.files"].create_index(
+                        [("uploaded_by", 1), ("application_type", 1), ("document_field", 1)],
+                        background=True,
+                    )
+                    mdb["fs_temp.files"].create_index([("mrn", 1)], background=True)
+                except Exception:
+                    pass
                 return self._temp_grid_fs
         except Exception as exc:
             logger.warning("Temporary GridFS (fs_temp) initialization failed: %s", exc)
@@ -894,6 +912,81 @@ class DMSService:
         except Exception as exc:
             logger.error("Failed to promote temporary uploads for (%s, %s): %s", username, application_type, exc)
             return 0
+
+    def list_permanent_uploads(self, application_id: str = None, application_type: str = None) -> list:
+        """
+        Queries permanent uploaded documents across the 3 permanent PostgreSQL DMS tables
+        (dms_uploaded_document_new, dms_document_company, dms_document_label),
+        optionally filtered by application_id and/or application_type.
+        """
+        try:
+            from models.transactional.dms_documents.models import (
+                DMSUploadedDocument,
+                DMSDocumentCompany,
+                DMSDocumentLabel,
+            )
+
+            app_type = str(application_type).strip().lower() if application_type else ""
+            clean_app_id = str(application_id).strip() if application_id else ""
+
+            if app_type in ("company_registration", "company_collaboration"):
+                models_to_query = [DMSDocumentCompany]
+            elif app_type in ("label_registration", "label", "label_application"):
+                models_to_query = [DMSDocumentLabel]
+            elif app_type in ("new_license", "salesman_barman"):
+                models_to_query = [DMSUploadedDocument]
+            elif clean_app_id:
+                app_lower = clean_app_id.lower()
+                if "lbl" in app_lower:
+                    models_to_query = [DMSDocumentLabel, DMSDocumentCompany, DMSUploadedDocument]
+                elif "comp" in app_lower or "ccol" in app_lower:
+                    models_to_query = [DMSDocumentCompany, DMSDocumentLabel, DMSUploadedDocument]
+                else:
+                    models_to_query = [DMSUploadedDocument, DMSDocumentCompany, DMSDocumentLabel]
+            else:
+                models_to_query = [DMSUploadedDocument, DMSDocumentCompany, DMSDocumentLabel]
+
+            results = []
+            for model_cls in models_to_query:
+                qs = model_cls.objects.all()
+                if clean_app_id:
+                    qs = qs.filter(application_id__iexact=clean_app_id)
+                if app_type:
+                    qs = qs.filter(application_type__iexact=app_type)
+                for item in qs.order_by("-updated_at"):
+                    download_path = f"/transactional/dms/document/{item.application_id}/{item.document_field}/"
+                    results.append({
+                        "id": item.id,
+                        "application_type": item.application_type,
+                        "applicationType": item.application_type,
+                        "application_id": item.application_id,
+                        "applicationId": item.application_id,
+                        "document_field": item.document_field,
+                        "documentField": item.document_field,
+                        "mrn": item.dms_reference,
+                        "dms_reference": item.dms_reference,
+                        "dmsReference": item.dms_reference,
+                        "dms_arn": item.dms_arn,
+                        "dmsArn": item.dms_arn,
+                        "original_filename": item.original_filename,
+                        "originalFilename": item.original_filename,
+                        "file_size": item.file_size,
+                        "fileSize": item.file_size,
+                        "mime_type": item.mime_type,
+                        "mimeType": item.mime_type,
+                        "storage_type": item.storage_type,
+                        "storageType": item.storage_type,
+                        "is_signed": item.is_signed,
+                        "isSigned": item.is_signed,
+                        "download_url": download_path,
+                        "downloadUrl": download_path,
+                        "created_at": item.created_at.isoformat() if item.created_at else None,
+                        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+                    })
+            return results
+        except Exception as exc:
+            logger.error("Failed to list permanent uploads (%s, %s): %s", application_id, application_type, exc)
+            return []
 
 
 dms_client = DMSService()

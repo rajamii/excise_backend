@@ -96,41 +96,34 @@ def download_universal_dms_document(request, application_id, document_field):
     return response
 
 
-@api_view(['POST'])
-@permission_classes([AllowAny])
-@parser_classes([MultiPartParser, FormParser, JSONParser])
-def upload_temporary_document(request):
-    """
-    Temporarily stores an uploaded document in MongoDB GridFS and PostgreSQL (dms_temperary_uploads).
-    Allows applicant to step away or return later before final submit.
-    """
+def _extract_upload_request_params(request, application_type=None, document_field=None):
+    """Extracts file, application_type, document_field, and username from an upload request."""
     file_obj = request.FILES.get('file') or request.FILES.get('document')
     if not file_obj:
         for k in request.FILES:
             file_obj = request.FILES[k]
             break
 
-    if not file_obj:
-        return Response({'success': False, 'error': 'No file was provided in the request.'}, status=status.HTTP_400_BAD_REQUEST)
-
     app_type = (
-        request.data.get('application_type') or 
-        request.data.get('module') or 
-        request.data.get('arn') or 
+        application_type or
+        request.data.get('application_type') or
+        request.data.get('module') or
+        request.data.get('arn') or
         'general'
     ).strip().lower()
 
     doc_field = (
-        request.data.get('document_field') or 
-        request.data.get('document_id') or 
-        request.data.get('doc_id') or 
-        request.data.get('field_name') or 
+        document_field or
+        request.data.get('document_field') or
+        request.data.get('document_id') or
+        request.data.get('doc_id') or
+        request.data.get('field_name') or
         'document'
     ).strip()
 
     username = (
-        request.data.get('username') or 
-        request.data.get('user_id') or 
+        request.data.get('username') or
+        request.data.get('user_id') or
         request.data.get('beneficiary_mobile')
     )
     if not username and request.user and request.user.is_authenticated:
@@ -138,8 +131,22 @@ def upload_temporary_document(request):
     if not username:
         username = 'anonymous'
 
+    return file_obj, app_type, doc_field, str(username)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def upload_temporary_document(request):
+    """
+    Temporarily stores (inserts or replaces) an uploaded document in MongoDB fs_temp and PostgreSQL (dms_temperary_uploads).
+    """
+    file_obj, app_type, doc_field, username = _extract_upload_request_params(request)
+    if not file_obj:
+        return Response({'success': False, 'error': 'No file was provided in the request.'}, status=status.HTTP_400_BAD_REQUEST)
+
     result = dms_client.save_temporary_upload(
-        username=str(username),
+        username=username,
         application_type=app_type,
         document_field=doc_field,
         file_obj=file_obj,
@@ -148,8 +155,55 @@ def upload_temporary_document(request):
 
     if result.get('success'):
         return Response(result, status=status.HTTP_201_CREATED)
-    else:
-        return Response(result, status=status.HTTP_400_BAD_REQUEST)
+    return Response(result, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def insert_temporary_document(request):
+    """
+    Dedicated Temp Insert endpoint: stores a temporary document in MongoDB fs_temp and dms_temperary_uploads.
+    """
+    file_obj, app_type, doc_field, username = _extract_upload_request_params(request)
+    if not file_obj:
+        return Response({'success': False, 'error': 'No file was provided in the request.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    result = dms_client.save_temporary_upload(
+        username=username,
+        application_type=app_type,
+        document_field=doc_field,
+        file_obj=file_obj,
+        user=request.user if request.user.is_authenticated else None
+    )
+    if result.get('success'):
+        return Response(result, status=status.HTTP_201_CREATED)
+    return Response(result, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['PUT', 'PATCH', 'POST'])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def update_temporary_document(request, application_type=None, document_field=None):
+    """
+    Dedicated Temp Update endpoint: replaces an existing temporary document in MongoDB fs_temp (purging old chunks)
+    and updates the existing row in PostgreSQL dms_temperary_uploads in-place.
+    """
+    file_obj, app_type, doc_field, username = _extract_upload_request_params(request, application_type, document_field)
+    if not file_obj:
+        return Response({'success': False, 'error': 'No replacement file was provided in the request.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    result = dms_client.save_temporary_upload(
+        username=username,
+        application_type=app_type,
+        document_field=doc_field,
+        file_obj=file_obj,
+        user=request.user if request.user.is_authenticated else None
+    )
+    if result.get('success'):
+        result['msg'] = 'Temporary document updated successfully'
+        return Response(result, status=status.HTTP_200_OK)
+    return Response(result, status=status.HTTP_400_BAD_REQUEST)
 
 
 @api_view(['GET'])
@@ -284,4 +338,109 @@ def delete_temporary_document(request, application_type=None, document_field=Non
         return Response({'success': True, 'msg': f"Document '{doc_field}' successfully deleted from temporary uploads."})
     else:
         return Response({'success': False, 'error': f"Document '{doc_field}' could not be deleted or not found."}, status=status.HTTP_404_NOT_FOUND)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def insert_permanent_document(request):
+    """
+    Dedicated Permanent Insert endpoint: uploads a document directly to MongoDB permanent GridFS (fs.files / fs.chunks)
+    and records metadata in the corresponding PostgreSQL permanent table.
+    """
+    file_obj, app_type, doc_field, username = _extract_upload_request_params(request)
+    if not file_obj:
+        return Response({'success': False, 'error': 'No file was provided in the request.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    application_id = (
+        request.data.get('application_id') or
+        request.data.get('applnno') or
+        request.data.get('arn') or
+        ''
+    ).strip()
+    if not application_id:
+        return Response({'success': False, 'error': 'application_id is required for permanent upload.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    upload_result = dms_client.upload_document(
+        file_obj=file_obj,
+        document_field=doc_field,
+        application_id=application_id,
+        user_id=username,
+        doc_type_name=request.data.get('doc_type_name') or getattr(file_obj, 'name', doc_field),
+    )
+    if not upload_result.get('success'):
+        return Response(upload_result, status=status.HTTP_400_BAD_REQUEST)
+
+    doc_rec = dms_client.record_document(
+        application_type=app_type,
+        application_id=application_id,
+        document_field=doc_field,
+        upload_result=upload_result,
+    )
+    upload_result['id'] = doc_rec.id if doc_rec else None
+    upload_result['application_type'] = app_type
+    upload_result['application_id'] = application_id
+    upload_result['document_field'] = doc_field
+    upload_result['download_url'] = f"/transactional/dms/document/{application_id}/{doc_field}/"
+    return Response(upload_result, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def list_permanent_documents(request):
+    """
+    Dedicated Permanent Query Fetch endpoint: lists permanent document metadata from PostgreSQL & MongoDB fs.files
+    filtered by application_id and/or application_type.
+    """
+    application_id = request.GET.get('application_id') or request.GET.get('arn') or request.GET.get('applnno')
+    app_type = request.GET.get('application_type') or request.GET.get('module')
+
+    docs = dms_client.list_permanent_uploads(application_id=application_id, application_type=app_type)
+    return Response({'success': True, 'count': len(docs), 'documents': docs})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def final_submit_documents(request):
+    """
+    Dedicated Final Submission endpoint: promotes all temporary draft documents for (username, application_type)
+    from MongoDB fs_temp & dms_temperary_uploads into MongoDB permanent fs & the module's permanent PostgreSQL table.
+    """
+    app_type = (
+        request.data.get('application_type') or
+        request.data.get('module') or
+        ''
+    ).strip().lower()
+    permanent_app_id = (
+        request.data.get('application_id') or
+        request.data.get('applnno') or
+        request.data.get('arn') or
+        ''
+    ).strip()
+    username = (
+        request.data.get('username') or
+        request.data.get('user_id') or
+        (request.user.username if request.user and request.user.is_authenticated else '')
+    ).strip()
+
+    if not app_type or not permanent_app_id or not username:
+        return Response(
+            {'success': False, 'error': 'username, application_type, and application_id are required for final submission.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    promoted_count = dms_client.promote_temporary_uploads(
+        username=username,
+        application_type=app_type,
+        permanent_app_id=permanent_app_id,
+    )
+    return Response({
+        'success': True,
+        'msg': f'Promoted {promoted_count} temporary document(s) to permanent storage.',
+        'promoted_count': promoted_count,
+        'username': username,
+        'application_type': app_type,
+        'application_id': permanent_app_id,
+    }, status=status.HTTP_200_OK)
 
