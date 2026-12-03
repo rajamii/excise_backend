@@ -10,7 +10,7 @@ from rest_framework.decorators import api_view, permission_classes, parser_class
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from utils.dms_service import dms_client
+from mongodb.services.dms_service import dms_client
 from .models import DMSUploadedDocument, DMSDocumentCompany, DMSDocumentLabel, DMSTemporaryUpload
 
 logger = logging.getLogger(__name__)
