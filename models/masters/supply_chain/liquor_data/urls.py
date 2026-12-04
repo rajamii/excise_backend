@@ -7,6 +7,7 @@ urlpatterns = [
     path('liquor-categories/', views.MasterLiquorCapacityListView.as_view(), name='master-liquor-category-list'),
     path('master-brands/', views.master_brand_list, name='master-brand-list'),
     path('master-brands/create/', views.master_brand_create, name='master-brand-create'),
+    path('master-brands/<int:pk>/', views.MasterBrandListDetailView.as_view(), name='master-brand-detail'),
     path('master-factories/', views.master_factory_list, name='master-factory-list'),
     path('master-factories/create/', views.master_factory_create, name='master-factory-create'),
     path('bottle-types/', views.master_bottle_type_list, name='master-bottle-type-list'),

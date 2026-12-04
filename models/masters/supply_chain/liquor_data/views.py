@@ -399,6 +399,58 @@ def master_brand_create(request):
     return Response({'success': True, 'data': MasterBrandListSerializer(obj).data}, status=status.HTTP_201_CREATED)
 
 
+class MasterBrandListDetailView(APIView):
+    """
+    Detail endpoint for master brands.
+
+    GET/PATCH/PUT/DELETE by id.
+    """
+
+    def get_permissions(self):
+        if self.request.method in {'PATCH', 'PUT'}:
+            return [HasAppPermission('masters', 'update')]
+        if self.request.method == 'DELETE':
+            return [HasAppPermission('masters', 'delete')]
+        return [IsAuthenticated()]
+
+    def get_object(self, pk: int):
+        try:
+            return MasterBrandList.objects.get(pk=pk)
+        except MasterBrandList.DoesNotExist:
+            return None
+
+    def get(self, request, pk: int):
+        obj = self.get_object(pk)
+        if not obj:
+            return Response({'success': False, 'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'success': True, 'data': MasterBrandListSerializer(obj).data})
+
+    def patch(self, request, pk: int):
+        obj = self.get_object(pk)
+        if not obj:
+            return Response({'success': False, 'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = MasterBrandListSerializer(obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({'success': True, 'data': serializer.data})
+
+    def put(self, request, pk: int):
+        obj = self.get_object(pk)
+        if not obj:
+            return Response({'success': False, 'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+        serializer = MasterBrandListSerializer(obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({'success': True, 'data': serializer.data})
+
+    def delete(self, request, pk: int):
+        obj = self.get_object(pk)
+        if not obj:
+            return Response({'success': False, 'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+        obj.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class MasterBrandListListCreateView(APIView):
     """
     Master table endpoint for brands.
