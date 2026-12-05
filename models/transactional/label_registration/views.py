@@ -1,6 +1,7 @@
 import json
 from datetime import date
-
+from rest_framework import serializers as drf_serializers
+from utils.file_validation import validate_uploaded_file
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -168,6 +169,19 @@ def apply_label_registration(request):
 
     application_date = _parse_iso_date(request.data.get('application_date'))
     prefix = f"LBL/{application_date.strftime('%Y%m%d')}"
+    validated_files = {}
+    for key, uploaded_file in request.FILES.items():
+        try:
+            validated_files[key] = validate_uploaded_file(
+                uploaded_file,
+                field_name=key,
+                label=_document_name(upload_details, key),
+                allowed_extensions={'.pdf'},
+                allowed_content_types={'application/pdf'},
+                max_size_mb=10,
+            )
+        except drf_serializers.ValidationError as exc:
+            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
     try:
         with transaction.atomic():
@@ -201,14 +215,14 @@ def apply_label_registration(request):
                 upload_details=upload_details,
             )
 
-            for key, uploaded_file in request.FILES.items():
+            for key, clean_file in validated_files.items():
                 LabelRegistrationDocument.objects.update_or_create(
                     application=application,
                     document_key=key,
                     defaults={
                         'document_name': _document_name(upload_details, key),
-                        'file': uploaded_file,
-                        'mime_type': getattr(uploaded_file, 'content_type', '') or '',
+                        'file': clean_file,
+                        'mime_type': 'application/pdf',
                     },
                 )
 

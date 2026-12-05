@@ -43,6 +43,8 @@ from captcha.helpers import captcha_image_url
 from captcha.models import CaptchaStore
 from django.core.cache import cache
 from rest_framework_simplejwt.views import TokenRefreshView
+
+from excise_backend.auth import user
 from ..roles.permissions import HasAppPermission
 from models.transactional.license_renewal_application.models import LicenseApplication
 from models.transactional.logs.models import UserActivity
@@ -55,7 +57,9 @@ import secrets
 import string
 import re
 import time
-from django.utils import cache, timezone
+import logging
+from django.utils import timezone
+from auth.user.helpers import blacklist_access_token, revoke_all_user_tokens
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
@@ -67,6 +71,8 @@ from django.core.validators import validate_ipv46_address
 from django.core.exceptions import ValidationError as DjangoValidationError
 from auth.user.services import create_oic_officer_service
 from auth.user.captcha_services import generate_redis_captcha, verify_redis_captcha
+
+logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
@@ -93,6 +99,13 @@ def _safe_ip_address(request):
         return ip
     except (DjangoValidationError, Exception):
         return None
+
+def _issue_session_tokens(user):
+        refresh = RefreshToken.for_user(user)
+        refresh['session_start'] = int(time.time())
+        idle_limit = int(getattr(settings, 'SESSION_IDLE_TIMEOUT_SECONDS', 1800))
+        cache.set(f"user_last_activity_{user.id}", int(time.time()), timeout=idle_limit)
+        return refresh
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OTP endpoints
@@ -151,15 +164,14 @@ def licensee_register_after_verification(request):
 
     clear_phone_verified(phone_number)
 
-    # Validate CAPTCHA (Commented out for audit)
-    # hashkey = request.data.get('hashkey')
-    # response_input = request.data.get('response')
-    # 
-    # if not verify_redis_captcha(hashkey, response_input):
-    #     return Response(
-    #         {'success': False, 'errors': {'captcha': ['Invalid or expired CAPTCHA.']}},
-    #         status=status.HTTP_400_BAD_REQUEST
-    #     )
+    hashkey = request.data.get('hashkey')
+    response_input = request.data.get('response')
+    
+    if not verify_redis_captcha(hashkey, response_input):
+        return Response(
+            {'success': False, 'errors': {'captcha': ['Invalid or expired CAPTCHA.']}},
+            status=status.HTTP_400_BAD_REQUEST
+        )
 
     registration_data = {
         'email':              request.data['email'],
@@ -184,7 +196,7 @@ def licensee_register_after_verification(request):
     serializer = LicenseeSignupSerializer(data=registration_data)
     if serializer.is_valid():
         user = serializer.save()
-        refresh = RefreshToken.for_user(user)
+        refresh = _issue_session_tokens(user)
         return Response({
             'success': True,
             'message': 'Registration successful. You are now logged in.',
@@ -211,8 +223,8 @@ def licensee_register_after_verification(request):
 # User registration / management
 # ─────────────────────────────────────────────────────────────────────────────
 
-@permission_classes([HasAppPermission('user', 'create')])
 @api_view(['POST'])
+@permission_classes([HasAppPermission('user', 'create')])
 def register_user(request):
     serializer = UserCreateSerializer(data=request.data, context={'request': request})
     if serializer.is_valid():
@@ -584,7 +596,7 @@ def oic_officer_delete(request, assignment_id):
 
 # Licensee self-signup (public endpoint)
 @api_view(['POST'])
-@permission_classes([])
+@permission_classes([AllowAny])
 def licensee_signup(request):
     serializer = LicenseeSignupSerializer(data=request.data)
     if serializer.is_valid():
@@ -709,6 +721,7 @@ class UserDeleteView(generics.DestroyAPIView):
         # Soft-deactivate: preserve all user data, only set is_active=False
         instance.is_active = False
         instance.save(update_fields=['is_active'])
+        revoke_all_user_tokens(user.id)
 
         return Response({'message': 'User deactivated successfully'}, status=status.HTTP_200_OK)
 
@@ -738,6 +751,9 @@ class UserToggleActiveView(generics.UpdateAPIView):
         )
 
         action = 'activated' if new_status else 'deactivated'
+        if not new_status:
+            revoke_all_user_tokens(user.id)
+
         return Response(
             {'message': f'User {action} successfully', 'is_active': new_status},
             status=status.HTTP_200_OK
@@ -882,16 +898,16 @@ class LoginAPI(APIView):
     serializer_class = LoginSerializer
 
     def post(self, request):
-        # (Commented out for audit)
-        # hashkey = request.data.get('hashkey') or request.data.get('hash_key')
-        # response_input = request.data.get('response')
+        
+        hashkey = request.data.get('hashkey') or request.data.get('hash_key')
+        response_input = request.data.get('response')
 
-        # if not verify_redis_captcha(hashkey, response_input):
-        #     return Response({
-        #         'success': False,
-        #         'status_code': status.HTTP_400_BAD_REQUEST,
-        #         'non_field_errors': ['Invalid or expired captcha.']
-        #     }, status=status.HTTP_400_BAD_REQUEST)
+        if not verify_redis_captcha(hashkey, response_input):
+            return Response({
+                'success': False,
+                'status_code': status.HTTP_400_BAD_REQUEST,
+                'non_field_errors': ['Invalid or expired captcha.']
+            }, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -911,7 +927,7 @@ class LoginAPI(APIView):
             pass
 
         user = validated_data['user']
-        refresh = RefreshToken.for_user(user)
+        refresh = _issue_session_tokens(user)
 
         return Response({
             'success': True,
@@ -931,16 +947,16 @@ class LMSDBLOGIN(APIView):
     serializer_class = LMSDBLOGINSerializer
 
     def post(self, request):
-        # (Commented out for audit)
-        # hashkey = request.data.get('hashkey') or request.data.get('hash_key')
-        # response_input = request.data.get('response')
         
-        # if not verify_redis_captcha(hashkey, response_input):
-        #     return Response({
-        #         'success': False,
-        #         'status_code': status.HTTP_400_BAD_REQUEST,
-        #         'non_field_errors': ['Invalid or expired captcha.']
-        #     }, status=status.HTTP_400_BAD_REQUEST)
+        hashkey = request.data.get('hashkey') or request.data.get('hash_key')
+        response_input = request.data.get('response')
+        
+        if not verify_redis_captcha(hashkey, response_input):
+            return Response({
+                'success': False,
+                'status_code': status.HTTP_400_BAD_REQUEST,
+                'non_field_errors': ['Invalid or expired captcha.']
+            }, status=status.HTTP_400_BAD_REQUEST)
         
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -961,7 +977,7 @@ class LMSDBLOGIN(APIView):
 
         # ─── FIX: GENERATE TOKENS HERE IN THE VIEW ───
         user = validated_data['user']
-        refresh = RefreshToken.for_user(user)
+        refresh = _issue_session_tokens(user)
 
         return Response({
             'success': True,
@@ -979,58 +995,46 @@ class LogoutAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        try:
-            refresh_token = request.data.get("refresh")
-            if not refresh_token:
-                return Response(
-                    {"error": "Refresh token is required"},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            RefreshToken(refresh_token).blacklist()
+        # 1. ALWAYS revoke the current Bearer access token immediately
+        auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+        if auth_header.startswith('Bearer '):
+            blacklist_access_token(auth_header.split(' ', 1)[1].strip())
 
-            # Extract and blacklist the access token in Redis
-            auth_header = request.META.get('HTTP_AUTHORIZATION')
-            if auth_header and auth_header.startswith('Bearer '):
-                try:
-                    access_token = AccessToken(auth_header.split(' ')[1])
-                    jti = access_token.get('jti')
-                    exp = access_token.get('exp')
-                    remaining_seconds = max(0, exp - int(time.time()))
-                    
-                    if jti and remaining_seconds > 0:
-                        cache.set(f"blacklisted_token_{jti}", "true", timeout=remaining_seconds)
-                except Exception:
-                    pass # Ignore malformed access tokens during logout
-                
-            try:
-                # JWT logout does not trigger Django's `user_logged_out` signal.
-                UserActivity.objects.create(
-                    user=request.user,
-                    activity_type=UserActivity.ActivityType.LOGOUT,
-                    ip_address=_safe_ip_address(request),
-                    user_agent=request.META.get('HTTP_USER_AGENT'),
-                    metadata={"logout_method": "jwt_blacklist"},
+        # Clear idle activity marker
+        cache.delete(f"user_last_activity_{request.user.id}")
+
+        # 2. Validate and blacklist the refresh token (if supplied)
+        refresh_token = request.data.get("refresh")
+        if not refresh_token:
+            return Response(
+                {"message": "Access token revoked. Refresh token was not provided."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        note = "logged_out"
+        try:
+            token = RefreshToken(refresh_token)
+            if token.get('user_id') != request.user.id:
+                return Response(
+                    {"error": "Refresh token does not belong to the authenticated user."},
+                    status=status.HTTP_403_FORBIDDEN,
                 )
-            except Exception:
-                pass
-            return Response({"message": "User logged out successfully"})
+            token.blacklist()
         except TokenError:
-            try:
-                UserActivity.objects.create(
-                    user=request.user,
-                    activity_type=UserActivity.ActivityType.LOGOUT,
-                    ip_address=_safe_ip_address(request),
-                    user_agent=request.META.get('HTTP_USER_AGENT'),
-                    metadata={
-                        "logout_method": "jwt_blacklist",
-                        "note": "Token already blacklisted or invalid",
-                    },
-                )
-            except Exception:
-                pass
-            return Response({"message": "Token already blacklisted or invalid"})
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            note = "refresh_already_blacklisted_or_invalid"
+
+        try:
+            UserActivity.objects.create(
+                user=request.user,
+                activity_type=UserActivity.ActivityType.LOGOUT,
+                ip_address=_safe_ip_address(request),
+                user_agent=request.META.get('HTTP_USER_AGENT'),
+                metadata={"logout_method": "jwt_blacklist", "note": note},
+            )
+        except Exception:
+            pass
+
+        return Response({"message": "User logged out successfully"}, status=status.HTTP_200_OK)
 
 
 @api_view(['GET'])
@@ -1042,17 +1046,50 @@ def get_captcha(request):
 
 
 class TokenRefreshAPI(TokenRefreshView):
+    permission_classes = [AllowAny]
+
     def post(self, request, *args, **kwargs):
+        raw_refresh = request.data.get('refresh')
+        if raw_refresh:
+            try:
+                token = RefreshToken(raw_refresh)
+                user_id = token.get('user_id')
+                session_start = int(token.get('session_start') or token.get('iat', 0))
+                max_age = int(getattr(settings, 'SESSION_ABSOLUTE_TIMEOUT_SECONDS', 28800))
+
+                if (int(time.time()) - session_start) > max_age:
+                    token.blacklist()
+                    return Response(
+                        {'detail': 'Session reached maximum lifetime. Please sign in again.'},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+
+                user = CustomUser.objects.filter(pk=user_id, is_active=True).first()
+                if not user:
+                    return Response(
+                        {'detail': 'Account is inactive or no longer exists.'},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+            except TokenError:
+                return Response(
+                    {'detail': 'Refresh token is invalid or expired.'},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+
         original = super().post(request, *args, **kwargs)
-        return Response({
+        response_payload = {
             'success': True,
             'status_code': status.HTTP_200_OK,
             'message': 'Token refreshed successfully',
             'access': original.data.get('access'),
-        })
+        }
+        if original.data.get('refresh'):
+            response_payload['refresh'] = original.data.get('refresh')
+        return Response(response_payload, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
+@permission_classes([AllowAny])
 def send_otp_api(request):
     phone_number = _normalize_phone_number(request.data.get('phone_number'))
     purpose = request.data.get('purpose')  # New optional field: 'login' or 'register'
@@ -1124,6 +1161,7 @@ def send_otp_api(request):
 
 
 @api_view(['POST'])
+@permission_classes([AllowAny])
 def verify_otp_api(request):
     phone_number = _normalize_phone_number(request.data.get('phone_number'))
     otp_input = request.data.get('otp')
@@ -1149,7 +1187,7 @@ def verify_otp_api(request):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        refresh = RefreshToken.for_user(user)
+        refresh = _issue_session_tokens(user)
 
         # OTP/JWT login does not trigger Django's `user_logged_in` signal.
         # Track login explicitly for OTP-based login too.
@@ -1229,6 +1267,7 @@ class PasswordResetConfirmView(generics.GenericAPIView):
         if user is not None and default_token_generator.check_token(user, token):
             user.set_password(new_password)
             user.save()
+            revoke_all_user_tokens(user.id)
             return Response({'message': 'Password has been reset successfully.'}, status=status.HTTP_200_OK)
         else:
             return Response({'error': 'Invalid or expired token.'}, status=status.HTTP_400_BAD_REQUEST)

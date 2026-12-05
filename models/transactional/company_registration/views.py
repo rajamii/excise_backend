@@ -97,7 +97,7 @@ def create_company_registration(request):
 @permission_classes([HasAppPermission('company_registration', 'view'), HasStagePermission])
 @api_view(['GET'])
 def list_company_registrations(request):
-    role = request.user.role.name if request.user.role else None
+    role = _normalize_role(request.user.role.name if request.user.role else None)
 
     if role in ["single_window","site_admin"]:
         applications = CompanyRegistration.objects.all()
@@ -116,13 +116,15 @@ def list_company_registrations(request):
     return Response(serializer.data)
 
 
-@permission_classes([HasAppPermission('company_registration', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('company_registration', 'view')])
 def company_registration_detail(request, application_id):
     app = get_object_or_404(CompanyRegistration, application_id=application_id)
+    role = _normalize_role(request.user.role.name if request.user.role else None)
+    if role == 'licensee' and app.applicant_id != request.user.id:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
     serializer = CompanyRegistrationSerializer(app)
     return Response(serializer.data)
-
 
 
 # Dashboard Counts
@@ -223,7 +225,7 @@ def dashboard_counts(request):
 
 
 @api_view(['GET'])
-# @permission_classes([HasAppPermission('company_registration', 'view')])
+@permission_classes([HasAppPermission('company_registration', 'view'), HasStagePermission])
 @parser_classes([JSONParser])
 def application_group(request):
     role = _normalize_role(request.user.role.name if request.user.role else None)

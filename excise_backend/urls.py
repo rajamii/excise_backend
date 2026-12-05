@@ -9,15 +9,12 @@ from models.transactional.public_validation import views as public_validation_vi
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('auth/', include('auth.urls')),
-    # Short alias routes (keep existing long routes too)
     path('', include('excise_backend.shortcuts_urls')),
 
-    # Public validation (also exposed under /masters/ for deployments that proxy only /masters/ to Django)
     re_path(r'^masters/v/(?P<code>.+)/$', public_validation_views.validate_license_landing, name='validate-license-masters'),
     path('masters/', include('models.masters.urls')),
-    path('transactional/', include('models.transactional.urls')),
-    
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    path('transactional/', include('models.transactional.urls')), 
+]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) 

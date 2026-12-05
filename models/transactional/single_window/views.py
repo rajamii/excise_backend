@@ -13,17 +13,39 @@ from models.transactional.new_license_application.models import NewLicenseApplic
 from models.transactional.license_renewal_application.models import LicenseApplication as RenewalApplication
 from models.transactional.salesman_barman.models import SalesmanBarmanModel
 
+from auth.roles.permissions import (
+    SINGLE_WINDOW_STAFF_ROLE_IDS,
+    LICENSEE_ROLE_ID,
+    IsSingleWindowStaff,
+)
+
+
+def _is_single_window_staff(user) -> bool:
+    if not user or not user.is_authenticated or not getattr(user, 'is_active', False):
+        return False
+    return bool(
+        getattr(user, 'is_superuser', False)
+        or getattr(user, 'role_id', None) in SINGLE_WINDOW_STAFF_ROLE_IDS
+    )
+
 
 def _enforce_licensee_record_access(request, record_owner_id):
-    """Prevents Licensees from viewing records that do not belong to them."""
-    role_name = getattr(request.user.role, 'name', '').strip().lower() if getattr(request.user, 'role', None) else ''
-    if role_name == 'licensee' and record_owner_id != request.user.id:
-        raise PermissionDenied("You do not have permission to view this record.")
+    """
+    Deny-by-default record-level authorization:
+    - Internal staff (roles 1, 3..12) and superusers can view any record.
+    - A Licensee (role 2) can only view records they own.
+    - All other / unassigned roles are denied.
+    """
+    if _is_single_window_staff(request.user):
+        return
+    if getattr(request.user, 'role_id', None) == LICENSEE_ROLE_ID and record_owner_id == request.user.id:
+        return
+    raise PermissionDenied("You do not have permission to view this record.")
+
 
 def _block_licensee_access(request):
-    """Blocks Licensees from accessing administrative single-window endpoints."""
-    role_name = getattr(request.user.role, 'name', '').strip().lower() if getattr(request.user, 'role', None) else ''
-    if role_name == 'licensee':
+    """Deny-by-default guard for staff-only single-window endpoints."""
+    if not _is_single_window_staff(request.user):
         raise PermissionDenied("You do not have permission to access this administrative endpoint.")
 
 
@@ -185,7 +207,7 @@ def serialize_payment_transactions(app_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_search(request):
     _block_licensee_access(request)
@@ -1031,17 +1053,24 @@ def single_window_search(request):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_licensee_detail(request, user_id):
     user_id_str = str(user_id).strip()
+
+    if not _is_single_window_staff(request.user):
+        is_own_id = user_id_str.isdigit() and int(user_id_str) == request.user.id
+        is_own_username = (not user_id_str.isdigit()) and user_id_str.lower() == (request.user.username or "").lower()
+        if not (getattr(request.user, 'role_id', None) == LICENSEE_ROLE_ID and (is_own_id or is_own_username)):
+            raise PermissionDenied("You do not have permission to view this record.")
+
     if user_id_str.isdigit():
         u = get_object_or_404(CustomUser, id=int(user_id_str))
     else:
         u = get_object_or_404(CustomUser, username__iexact=user_id_str)
 
     _enforce_licensee_record_access(request, u.id)
-
+    
     user_data = {
         "id": u.id,
         "username": u.username,
@@ -1124,7 +1153,7 @@ def single_window_licensee_detail(request, user_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_new_app_detail(request, application_id):
     app = get_object_or_404(NewLicenseApplication, application_id=application_id)
@@ -1274,7 +1303,7 @@ def single_window_new_app_detail(request, application_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_renewal_app_detail(request, application_id):
     app = get_object_or_404(RenewalApplication, application_id=application_id)
@@ -1301,7 +1330,7 @@ def single_window_renewal_app_detail(request, application_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_license_detail(request, license_id):
     lic = get_object_or_404(License, license_id=license_id)
@@ -1324,7 +1353,7 @@ def single_window_license_detail(request, license_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_salesman_barman_detail(request, application_id):
     app = get_object_or_404(SalesmanBarmanModel, application_id=application_id)
@@ -1358,7 +1387,7 @@ def single_window_salesman_barman_detail(request, application_id):
 
 
 @api_view(["GET"])
-@renderer_classes([JSONRenderer, BrowsableAPIRenderer])
+@renderer_classes([JSONRenderer])
 @permission_classes([IsAuthenticated])
 def single_window_latest_created(request):
     _block_licensee_access(request)
@@ -1375,8 +1404,8 @@ def single_window_latest_created(request):
             "records": [],
             "deactivated_users": []
         })
-    except Exception as e:
-        return Response({
-            "error": str(e)
-        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
+    except Exception:
+        return Response(
+            {"error": "Unable to load summary counts."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from urllib3 import request
 from auth.roles.permissions import HasAppPermission
 from auth.workflow.permissions import HasStagePermission
 from auth.workflow.services import WorkflowService
@@ -691,8 +692,8 @@ def initiate_renewal(request, license_id):
     }, status=status.HTTP_201_CREATED)
 
 
-@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 def list_license_applications(request):
     role = _normalize_role(request.user.role.name if request.user.role else None)
 
@@ -712,8 +713,8 @@ def list_license_applications(request):
 
 
 # License Application Detail
-@permission_classes([HasAppPermission('new_license_application', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view')])
 def license_application_detail(request, pk):
     raw_pk = str(pk or "").strip()
     if raw_pk.isdigit():
@@ -732,8 +733,8 @@ def license_application_detail(request, pk):
 
 
 # Final License Detail (for printing/viewing in UI)
-@permission_classes([HasAppPermission('new_license_application', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view')])
 def final_license_detail(request, application_id):
     raw_id = str(application_id or "").strip()
     token = raw_id
@@ -975,8 +976,8 @@ def final_license_detail(request, application_id):
     return Response(response, status=status.HTTP_200_OK)
 
 
-@permission_classes([HasAppPermission('new_license_application', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view')])
 def final_license_passport_photo(request, application_id):
     application = get_object_or_404(NewLicenseApplication, application_id=application_id)
 
@@ -1010,8 +1011,8 @@ def final_license_passport_photo(request, application_id):
     return FileResponse(f, content_type=mime)
 
 
-@permission_classes([HasAppPermission('new_license_application', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view')])
 def final_license_qr_code(request, application_id):
     application = get_object_or_404(NewLicenseApplication, application_id=application_id)
 
@@ -1082,12 +1083,14 @@ def final_license_qr_code(request, application_id):
 
 
 # Print License View
-@permission_classes([HasAppPermission('new_license_application', 'update')])
 @api_view(['POST'])
+@permission_classes([HasAppPermission('new_license_application', 'update')])
 @parser_classes([JSONParser])
 def print_license_view(request, application_id):
     license = get_object_or_404(NewLicenseApplication, application_id=application_id)
-
+    role = _normalize_role(request.user.role.name if request.user.role else None)
+    if role == "licensee" and license.applicant_id != request.user.id:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
     new_app_ct = ContentType.objects.get_for_model(NewLicenseApplication)
     license_obj = License.objects.filter(
         source_type="new_license_application",
@@ -1500,9 +1503,8 @@ def pay_security_fee_wallet(request, application_id):
     return Response({"success": True, "transaction_id": txn_id, "is_security_fee_paid": True})
 
 # Dashboard Counts
-
-@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 @dashboard_counts_cache("new_license_application")
 def dashboard_counts(request):
     try:
@@ -1627,9 +1629,8 @@ def dashboard_counts(request):
     })
 
 # Application Grouping
-
-@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('new_license_application', 'view'), HasStagePermission])
 @parser_classes([JSONParser])
 def application_group(request):
     role = _normalize_role(request.user.role.name if request.user.role else None)

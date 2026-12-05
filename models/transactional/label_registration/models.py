@@ -1,13 +1,14 @@
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.utils import timezone
-
+from utils.file_validation import secure_upload_filename
 from auth.user.models import CustomUser
 from auth.workflow.models import Objection, Transaction, Workflow, WorkflowStage
 
 
 def upload_document_path(instance, filename):
-    return f"label_registration/{instance.application_id}/{filename}"
+    safe_name = secure_upload_filename(filename, default_extension='.pdf')
+    return f"label_registration/{instance.application_id}/{safe_name}"
 
 
 class LabelRegistration(models.Model):

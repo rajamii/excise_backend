@@ -13,7 +13,7 @@ from django.db import transaction
 
 User = get_user_model()
 
-IMMUTABLE_PROFILE_FIELDS = ('pan_number')
+IMMUTABLE_PROFILE_FIELDS = ('pan_number',)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -242,36 +242,27 @@ class LoginSerializer(serializers.Serializer):
         if not isinstance(username, str) or '\x00' in username:
             raise serializers.ValidationError("Invalid login credentials.")
 
-        try:
-            existing_user = CustomUser.objects.filter(username=username).first()
-        except Exception:
-            existing_user = None
+        existing_user = CustomUser.objects.filter(username=username).first()
+
+        if existing_user:
+            if not existing_user.is_active:
+                raise serializers.ValidationError("Invalid login credentials.")
+            if existing_user.is_locked_out():
+                raise serializers.ValidationError(
+                    "Account temporarily locked due to multiple failed attempts. Please try again later."
+                )
+            if existing_user.lockout_until and timezone.now() >= existing_user.lockout_until:
+                existing_user.reset_failed_login()
 
         user = authenticate(username=username, password=password)
 
         if not user:
             if existing_user and hasattr(existing_user, 'record_failed_login'):
-                try:
-                    existing_user.record_failed_login(max_attempts=5, lockout_minutes=15)
-                except Exception:
-                    pass
+                existing_user.record_failed_login(max_attempts=5, lockout_minutes=15)
             raise serializers.ValidationError("Invalid login credentials.")
-
-        if existing_user and not existing_user.is_active:
-            raise serializers.ValidationError("Invalid login credentials.")
-
-        if existing_user and hasattr(existing_user, 'is_locked_out'):
-            try:
-                if existing_user.is_locked_out():
-                    raise serializers.ValidationError("Invalid login credentials.")
-            except Exception:
-                pass
 
         if existing_user and hasattr(existing_user, 'reset_failed_login'):
-            try:
-                existing_user.reset_failed_login()
-            except Exception:
-                pass
+            existing_user.reset_failed_login()
 
         return {
             'user': user,
@@ -284,8 +275,7 @@ class LMSDBLOGINSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, required=True)
 
     def to_internal_value(self, data):
-        # FIX: API Mass Assignment
-        allowed_fields = {'username', 'password'}
+        allowed_fields = {'username', 'password', 'hashkey', 'hash_key', 'response'}
         incoming_keys = set(data.keys()) if hasattr(data, 'keys') else set()
         extra_keys = incoming_keys - allowed_fields
         if extra_keys:
@@ -309,20 +299,26 @@ class LMSDBLOGINSerializer(serializers.Serializer):
             raise serializers.ValidationError("Invalid login credentials.")
 
         existing_user = CustomUser.objects.filter(username=username).first()
+
+        if existing_user:
+            if not existing_user.is_active:
+                raise serializers.ValidationError("Invalid login credentials.")
+            if existing_user.is_locked_out():
+                raise serializers.ValidationError(
+                    "Account temporarily locked due to multiple failed attempts. Please try again later."
+                )
+            if existing_user.lockout_until and timezone.now() >= existing_user.lockout_until:
+                existing_user.reset_failed_login()
+
         user = authenticate(username=username, password=password)
 
         if not user:
-            if existing_user:
+            if existing_user and hasattr(existing_user, 'record_failed_login'):
                 existing_user.record_failed_login(max_attempts=5, lockout_minutes=15)
             raise serializers.ValidationError("Invalid login credentials.")
 
-        if existing_user and not existing_user.is_active:
-            raise serializers.ValidationError("Invalid login credentials.")
-
-        if existing_user and existing_user.is_locked_out():
-            raise serializers.ValidationError("Invalid login credentials.")
-
-        existing_user.reset_failed_login()
+        if existing_user and hasattr(existing_user, 'reset_failed_login'):
+            existing_user.reset_failed_login()
 
         return {
             'user': user,
@@ -601,11 +597,6 @@ class OICOfficerAssignmentSerializer(serializers.ModelSerializer):
     
 class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField()
-
-    def validate_email(self, value):
-        if not CustomUser.objects.filter(email=value).exists():
-            raise serializers.ValidationError("No user is associated with this email address.")
-        return value
     
 class PasswordResetConfirmSerializer(serializers.Serializer):
     new_password = serializers.CharField(write_only=True, min_length=8)

@@ -15,9 +15,7 @@ from .serializers import WorkflowSerializer, WorkflowStageSerializer, WorkflowTr
 from auth.roles.permissions import HasAppPermission
 from .permissions import HasStagePermission
 from .services import SERIALIZER_MAPPING, WorkflowService
-from models.transactional.license_renewal_application.models import LicenseApplication
-from models.transactional.new_license_application.models import NewLicenseApplication
-from models.transactional.salesman_barman.models import SalesmanBarmanModel
+from rest_framework.permissions import IsAuthenticated
 from models.transactional.dashboard_cache import dashboard_counts_cache
 import logging
 
@@ -344,6 +342,9 @@ def get_objections(request, application_id):
     if not application:
         return Response({"detail": "Application not found"}, status=status.HTTP_404_NOT_FOUND)
 
+    if _normalized_role_token(request.user) == "licensee" and getattr(application, "applicant_id", None) != request.user.id:
+        return Response({"detail": "Application not found"}, status=status.HTTP_404_NOT_FOUND)
+
     objections = Objection.objects.filter(
         content_type__model=application.__class__.__name__.lower(),
         object_id=application.pk
@@ -458,6 +459,9 @@ def get_rejections(request, application_id):
     if not application:
         return Response({"detail": "Application not found"}, status=status.HTTP_404_NOT_FOUND)
 
+    if _normalized_role_token(request.user) == "licensee" and getattr(application, "applicant_id", None) != request.user.id:
+        return Response({"detail": "Application not found"}, status=status.HTTP_404_NOT_FOUND)
+
     rejections = Rejection.objects.filter(
         content_type__model=application.__class__.__name__.lower(),
         object_id=str(application.pk),
@@ -515,17 +519,18 @@ def application_group(request):
         qs = Model.objects.select_related('current_stage', 'workflow')
 
         if _normalized_role_token(request.user) == "licensee":
-            result["applied"] = result.get("applied", []) + list(qs.filter(
+            mine = qs.filter(applicant=request.user)
+            result["applied"] = result.get("applied", []) + list(mine.filter(
                 current_stage__name__in=['level_1', 'level_2', 'level_3', 'level_4', 'level_5']
             ))
-            result["objection"] = result.get("objection", []) + list(qs.filter(
+            result["objection"] = result.get("objection", []) + list(mine.filter(
                 current_stage__name__icontains='objection'
             ))
-            result["pending"] = result.get("pending", []) + list(qs.filter(
+            result["pending"] = result.get("pending", []) + list(mine.filter(
                 current_stage__name='awaiting_payment'
             ))
-            result["approved"] = result.get("approved", []) + list(qs.filter(current_stage__name='approved'))
-            result["rejected"] = result.get("rejected", []) + list(qs.filter(
+            result["approved"] = result.get("approved", []) + list(mine.filter(current_stage__name='approved'))
+            result["rejected"] = result.get("rejected", []) + list(mine.filter(
                 current_stage__name__icontains='rejected'
             ))
 
@@ -652,6 +657,7 @@ def _serialize_application(application, requesting_user=None):
 logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def pay_license_fee(request, application_id):
    
     if not request.user.is_authenticated:

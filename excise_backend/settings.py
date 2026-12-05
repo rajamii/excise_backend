@@ -141,19 +141,31 @@ WSGI_APPLICATION = 'excise_backend.wsgi.application'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-        'auth.user.helpers.RedisBlacklistJWTAuthentication'
+        'auth.user.helpers.RedisBlacklistJWTAuthentication',
     ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_THROTTLE_CLASSES': [
+        'rest_framework.throttling.ScopedRateThrottle',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '10/min',
+        'otp': '5/min',
+        'captcha': '30/min',
+        'password_reset': '5/hour',
+        'check_username': '15/min',
+    },
     'DEFAULT_RENDERER_CLASSES': (
-        'djangorestframework_camel_case.render.CamelCaseJSONRenderer',
-        'rest_framework.renderers.BrowsableAPIRenderer',
+        ('djangorestframework_camel_case.render.CamelCaseJSONRenderer',)
+        + (('rest_framework.renderers.BrowsableAPIRenderer',) if DEBUG else ())
     ),
     'DEFAULT_PARSER_CLASSES': (
         'djangorestframework_camel_case.parser.CamelCaseJSONParser',
         'rest_framework.parsers.FormParser',
         'rest_framework.parsers.MultiPartParser',
     ),
-}   
+}  
 
 # Database
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases
@@ -163,9 +175,9 @@ DATABASES = {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'sems_audits',       # Database name
         'USER': 'postgres',         # Your PostgreSQL username
-        'PASSWORD': 'sameer123',     # Your PostgreSQL password
+        'PASSWORD': 'postgres',     # Your PostgreSQL password
         'HOST': 'localhost',        
-        'PORT': '5433',             # Default PostgreSQL port
+        'PORT': '5432',             # Default PostgreSQL port
         'CONN_MAX_AGE': 300,        # Don't reuse connections — avoids aborted transaction state
     }
 }
@@ -253,16 +265,22 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
-    'ROTATE_REFRESH_TOKENS': False,
+    'REFRESH_TOKEN_LIFETIME': timedelta(hours=8),
+    'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
-    'UPDATE_LAST_LOGIN': False,
+    'UPDATE_LAST_LOGIN': True,
 
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
+    'ISSUER': 'sems.sikkim.gov.in',
+    'AUDIENCE': 'sems-api',
+    'LEEWAY': 30,
     'AUTH_HEADER_TYPES': ('Bearer',),
     'AUTH_TOKEN_CLASSES': ('rest_framework_simplejwt.tokens.AccessToken',),
 }
+
+SESSION_IDLE_TIMEOUT_SECONDS = int(os.getenv("SESSION_IDLE_TIMEOUT_SECONDS", "1800"))      # 30 mins idle
+SESSION_ABSOLUTE_TIMEOUT_SECONDS = int(os.getenv("SESSION_ABSOLUTE_TIMEOUT_SECONDS", "28800"))  # 8 hours max
 
 # Payment gateway (BillDesk) defaults for local/UAT.
 BILLDESK_GATEWAY_URL = os.getenv(
@@ -284,7 +302,8 @@ PAYMENT_GATEWAY_FRONTEND_NEW_LICENSE_RECEIPT_URL = os.getenv(
 
 # Captcha tuning: keep it readable with only light line noise.
 CAPTCHA_LENGTH = 5
-CAPTCHA_TIMEOUT = 300  # minutes
+CAPTCHA_REDIS_TIMEOUT = 300
+CAPTCHA_TIMEOUT = 5  # minutes
 CAPTCHA_FONT_SIZE = 30
 CAPTCHA_IMAGE_SIZE = (130, 42)
 CAPTCHA_LETTER_ROTATION = (-5, 5)

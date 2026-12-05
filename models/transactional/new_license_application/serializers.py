@@ -64,6 +64,91 @@ class RoleSerializer(serializers.ModelSerializer):
         fields = ['id', 'name']
 
 class ResolveObjectionSerializer(serializers.ModelSerializer):
+    def validate(self, data):
+            # Resolve-objection updates are partial payloads, so only validate fields that
+            # are actually being updated in this request.
+            license_type = data.get('license_type') or getattr(self.instance, 'license_type', None)
+            is_company = False
+            if license_type:
+                is_company = license_type.license_type.lower() == 'company' or license_type.id == 2
+    
+            if not is_company:
+                if 'mobile_number' in data and data['mobile_number']:
+                    helpers.validate_mobile_number(data['mobile_number'])
+                if 'email' in data and data['email']:
+                    helpers.validate_email_field(data['email'])
+            
+            if 'pan' in data and data['pan']:
+                helpers.validate_pan_number(data['pan'])
+    
+            if is_company:
+                # Set individual-only personal details to None/null for Company applications
+                individual_only_fields = [
+                    'applicant_name', 'father_husband_name', 'dob', 'gender',
+                    'residential_status', 'marital_status', 'has_sikkim_certificate', 'has_excise_license',
+                    'family_excise_license', 'criminal_conviction', 'coi_rc_ss',
+                    'pass_photo', 'dob_proof', 'sikkim_certificate',
+                    'email', 'mobile_number'
+                ]
+                for field in individual_only_fields:
+                    if field in data or self.instance is None:
+                        data[field] = None
+    
+            if data.get('company_gst'):
+                helpers.validate_gst_number(data['company_gst'])
+            if data.get('company_email'):
+                helpers.validate_email_field(data['company_email'])
+            if data.get('company_phone_number'):
+                helpers.validate_mobile_number(data['company_phone_number'])
+            if 'pin_code' in data:
+                helpers.validate_pin_code(data['pin_code'])
+    
+            validate_uploaded_file(
+                data.get('member_pass_photo'),
+                field_name='member_pass_photo',
+                label='Member passport photo',
+                allowed_extensions={'.jpg', '.jpeg', '.png'},
+                allowed_content_types={'image/jpeg', 'image/png', 'image/jpg'},
+                max_size_mb=5,
+            )
+    
+            for img_field, img_label in (
+             ('member_pass_photo', 'Member passport photo'),
+             ('pass_photo', 'Passport photo'),
+            ):
+             if data.get(img_field) is not None:
+                 data[img_field] = validate_uploaded_file(
+                     data.get(img_field),
+                     field_name=img_field,
+                     label=img_label,
+                     allowed_extensions={'.jpg', '.jpeg', '.png'},
+                     allowed_content_types={'image/jpeg', 'image/png', 'image/jpg'},
+                     max_size_mb=5,
+                 )
+    
+            for field_name, label in (
+                ('member_aadhaar_card', 'Member Aadhaar card'),
+                ('member_residential_certificate', 'Member residential certificate'),
+                ('member_dob_proof', 'Member date-of-birth proof'),
+                ('pan_card', 'PAN card'),
+                ('sikkim_certificate', 'Sikkim certificate'),
+                ('dob_proof', 'Date-of-birth proof'),
+                ('noc_landlord', 'NOC from landlord'),
+                ('parcha', 'Parcha'),
+                ('noc', 'NOC'),
+                ('trade_license', 'Trade license'),
+            ):
+                if data.get(field_name) is not None:
+                    data[field_name] = validate_uploaded_file(
+                        data.get(field_name),
+                        field_name=field_name,
+                        label=label,
+                        allowed_extensions={'.pdf', '.jpg', '.jpeg', '.png'},
+                        allowed_content_types={'application/pdf', 'image/jpeg', 'image/png', 'image/jpg'},
+                        max_size_mb=10,
+                    )
+                return data
+    
     site_district = CodeRelatedField(
         queryset=District.objects.all(), lookup_field='district_code', required=False
     )
@@ -79,7 +164,7 @@ class ResolveObjectionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = NewLicenseApplication
-        fields = '__all__'  # or limit to only fields needed in objection resolution
+        fields = '__all__' 
 
 class TransactionSerializer(serializers.ModelSerializer):
     performed_by = UserShortSerializer(read_only=True)
@@ -328,11 +413,25 @@ class NewLicenseApplicationSerializer(serializers.ModelSerializer):
             allowed_content_types={'image/jpeg', 'image/png', 'image/jpg'},
             max_size_mb=5,
         )
+
+        for img_field, img_label in (
+         ('member_pass_photo', 'Member passport photo'),
+         ('pass_photo', 'Passport photo'),
+        ):
+         if data.get(img_field) is not None:
+             data[img_field] = validate_uploaded_file(
+                 data.get(img_field),
+                 field_name=img_field,
+                 label=img_label,
+                 allowed_extensions={'.jpg', '.jpeg', '.png'},
+                 allowed_content_types={'image/jpeg', 'image/png', 'image/jpg'},
+                 max_size_mb=5,
+             )
+
         for field_name, label in (
             ('member_aadhaar_card', 'Member Aadhaar card'),
             ('member_residential_certificate', 'Member residential certificate'),
             ('member_dob_proof', 'Member date-of-birth proof'),
-            ('pass_photo', 'Passport photo'),
             ('pan_card', 'PAN card'),
             ('sikkim_certificate', 'Sikkim certificate'),
             ('dob_proof', 'Date-of-birth proof'),
@@ -341,15 +440,16 @@ class NewLicenseApplicationSerializer(serializers.ModelSerializer):
             ('noc', 'NOC'),
             ('trade_license', 'Trade license'),
         ):
-            validate_uploaded_file(
-                data.get(field_name),
-                field_name=field_name,
-                label=label,
-                allowed_extensions={'.pdf', '.jpg', '.jpeg', '.png'},
-                allowed_content_types={'application/pdf', 'image/jpeg', 'image/png', 'image/jpg'},
-                max_size_mb=10,
-            )
-        return data
+            if data.get(field_name) is not None:
+                data[field_name] = validate_uploaded_file(
+                    data.get(field_name),
+                    field_name=field_name,
+                    label=label,
+                    allowed_extensions={'.pdf', '.jpg', '.jpeg', '.png'},
+                    allowed_content_types={'application/pdf', 'image/jpeg', 'image/png', 'image/jpg'},
+                    max_size_mb=10,
+                )
+            return data
 
     def create(self, validated_data):
         # Extract salesman/barman draft details before creating the new license application

@@ -1,13 +1,11 @@
-# yourapp/views.py
 import logging
 from rest_framework import viewsets, status
 from rest_framework.response import Response
-from rest_framework.decorators import action, api_view
-from django.shortcuts import get_object_or_404
-
+from rest_framework.decorators import action, api_view, permission_classes
+from excise_backend.excise_backend import settings
 from .models import TransitPermitDistributorData
 from .serializers import TransitPermitDistributorDataSerializer
-from auth.roles.permissions import HasAppPermission
+from auth.roles.permissions import HasAppPermission, IsMasterDataAdmin
 from rest_framework.permissions import IsAuthenticated
 
 logger = logging.getLogger(__name__)
@@ -25,12 +23,11 @@ class TransitPermitDistributorDataViewSet(viewsets.ModelViewSet):
         if self.action in {'list', 'retrieve', 'search'}:
             return [IsAuthenticated()]
         if self.action == 'create':
-            return [HasAppPermission('masters', 'create')]
+         return [IsMasterDataAdmin(), HasAppPermission('masters', 'create')]
         if self.action in {'update', 'partial_update'}:
-            return [HasAppPermission('masters', 'update')]
+            return [IsMasterDataAdmin(), HasAppPermission('masters', 'update')]
         if self.action == 'destroy':
-            return [HasAppPermission('masters', 'delete')]
-        return [IsAuthenticated()]
+            return [IsMasterDataAdmin(), HasAppPermission('masters', 'delete')]
 
     def get_queryset(self):
         """
@@ -68,14 +65,12 @@ class TransitPermitDistributorDataViewSet(viewsets.ModelViewSet):
 
         return queryset
 
-    # DEV: catch exceptions in list() and return JSON instead of HTML (so frontend JSON.parse won't fail)
     def list(self, request, *args, **kwargs):
         try:
             return super().list(request, *args, **kwargs)
         except Exception as e:
             logger.exception("Exception in distributor-data list endpoint")
-            # Return JSON error (dev only). In prod, you may want to re-raise or return 500 with safe message.
-            return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({'detail': 'Unable to retrieve distributor data.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     @action(detail=False, methods=['get'])
     def search(self, request):
@@ -86,40 +81,18 @@ class TransitPermitDistributorDataViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
-# Temporary sample endpoint (dev only) to quickly return JSON for frontend testing:
 @api_view(['GET'])
+@permission_classes([IsMasterDataAdmin])
 def distributor_data_sample(request):
+    if not settings.DEBUG:
+        return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
     sample = [
         {"id": 1, "distributorName": "Sample Distributor A", "depoAddress": "12 Depot Road, City", "manufacturingUnit": "Unit A"},
         {"id": 2, "distributorName": "Sample Distributor B", "depoAddress": "34 Depot Lane, City", "manufacturingUnit": "Unit B"},
     ]
     return Response(sample)
 
-# Debug endpoint to test database connection
 @api_view(['GET'])
+@permission_classes([IsMasterDataAdmin])
 def distributor_data_debug(request):
-    try:
-        # Try to get raw data from database
-        from django.db import connection
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT * FROM transit_permit_distributor_data LIMIT 5")
-            rows = cursor.fetchall()
-            columns = [col[0] for col in cursor.description]
-            
-            # Convert to list of dictionaries
-            data = []
-            for row in rows:
-                data.append(dict(zip(columns, row)))
-            
-            return Response({
-                'success': True,
-                'count': len(data),
-                'columns': columns,
-                'data': data
-            })
-    except Exception as e:
-        return Response({
-            'success': False,
-            'error': str(e),
-            'error_type': type(e).__name__
-        })
+    return Response({"detail": "Debug endpoint disabled."}, status=status.HTTP_404_NOT_FOUND)

@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
-from auth.roles.permissions import HasAppPermission
+from auth.roles.permissions import HasAppPermission, IsMasterDataAdmin
 from .helper import enforce_admin_access
 from . import models as masters_model
 from .serializers.licensecategory_serializer import LicenseCategorySerializer
@@ -13,19 +13,6 @@ from .serializers.state_serializer import StateSerializer
 from .serializers.district_serializer import DistrictSerializer
 from .serializers.subdivision_serializer import SubdivisionSerializer
 from .serializers.policestation_serializer import PoliceStationSerializer
-from django.shortcuts import get_object_or_404
-from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes, authentication_classes
-from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
-from auth.roles.permissions import HasAppPermission
-
-from . import models as masters_model
-from .serializers.licensecategory_serializer import LicenseCategorySerializer
-from .serializers.licensetype_serializer import LicenseTypeSerializer
-from .serializers.state_serializer import StateSerializer
-from .serializers.district_serializer import DistrictSerializer
-from .serializers.subdivision_serializer import SubdivisionSerializer
 from .serializers.policestation_serializer import PoliceStationSerializer
 from .serializers.licensesubcategory_serializer import LicenseSubcategorySerializer
 from .serializers.licensetitle_serializer import LicenseTitleSerializer
@@ -140,9 +127,8 @@ def timer_config(request):
     except Exception:
         return Response({'error': 'An unexpected error occurred while processing your request.'}, status=status.HTTP_400_BAD_REQUEST)
 
-
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def timer_config_update(request):
     """Update a timer configuration by code."""
     try:
@@ -175,16 +161,16 @@ def timer_config_update(request):
 #           License Category                    #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_category_list(request):
     """List all license categories."""
     queryset = masters_model.LicenseCategory.objects.all()
     serializer = LicenseCategorySerializer(queryset, many=True)
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def license_category_create(request):
     """Create a new license category."""
     serializer = LicenseCategorySerializer(data=request.data)
@@ -192,16 +178,16 @@ def license_category_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_category_detail(request, pk):
     """Retrieve a license category instance."""
     category = get_object_or_404(masters_model.LicenseCategory, pk=pk)
     serializer = LicenseCategorySerializer(category)
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_category_update(request, pk):
     """Update a license category instance."""
     category = get_object_or_404(masters_model.LicenseCategory, pk=pk)
@@ -212,16 +198,16 @@ def license_category_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def license_category_delete(request, pk):
     """Delete a license category instance."""
     category = get_object_or_404(masters_model.LicenseCategory, pk=pk)
     category.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_category_toggle_active(request, pk):
     """Toggle is_active for a license category."""
     category = get_object_or_404(masters_model.LicenseCategory, pk=pk)
@@ -235,16 +221,16 @@ def license_category_toggle_active(request, pk):
 #           License Type                        #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_type_list(request):
     """List all license types."""
     queryset = masters_model.LicenseType.objects.all()
     serializer = LicenseTypeSerializer(queryset, many=True)
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def license_type_create(request):
     """Create a new license type."""
     serializer = LicenseTypeSerializer(data=request.data)
@@ -252,16 +238,16 @@ def license_type_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_type_detail(request, pk):
     """Retrieve a license type instance."""
     license_type = get_object_or_404(masters_model.LicenseType, pk=pk)
     serializer = LicenseTypeSerializer(license_type)
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_type_update(request, pk):
     """Update a license type instance."""
     license_type = get_object_or_404(masters_model.LicenseType, pk=pk)
@@ -272,8 +258,8 @@ def license_type_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def license_type_delete(request, pk):
     """Delete a license type instance."""
     license_type = get_object_or_404(masters_model.LicenseType, pk=pk)
@@ -285,16 +271,16 @@ def license_type_delete(request, pk):
 #           State                               #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def state_list(request):
     """List all active states."""
     queryset = masters_model.State.objects.filter(is_active=True)
     serializer = StateSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def state_create(request):
     """Create a new state."""
     serializer = StateSerializer(data=request.data, context={'request': request})
@@ -302,16 +288,16 @@ def state_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def state_detail(request, pk):
     """Retrieve an active state instance by primary key."""
     state = get_object_or_404(masters_model.State, pk=pk, is_active=True)
     serializer = StateSerializer(state, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def state_update(request, pk):
     """Update a state instance."""
     state = get_object_or_404(masters_model.State, pk=pk)
@@ -323,8 +309,8 @@ def state_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def state_delete(request, pk):
     """Deactivate a state instance (soft delete)."""
     state = get_object_or_404(masters_model.State, pk=pk)
@@ -340,8 +326,8 @@ def state_delete(request, pk):
 #           District                            #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def district_list(request):
     """List all active districts, optionally filtered by state_code."""
     queryset = masters_model.District.objects.filter(is_active=True)
@@ -351,8 +337,8 @@ def district_list(request):
     serializer = DistrictSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def district_create(request):
     """Create a new district."""
     data = request.data.copy()
@@ -362,16 +348,16 @@ def district_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def district_detail(request, pk):
     """Retrieve an active district instance."""
     district = get_object_or_404(masters_model.District, pk=pk, is_active=True)
     serializer = DistrictSerializer(district, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def district_update(request, pk):
     """Update a district instance."""
     enforce_admin_access(request)
@@ -384,8 +370,8 @@ def district_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def district_delete(request, pk):
     """Deactivate a district instance (soft delete)."""
     district = get_object_or_404(masters_model.District, pk=pk)
@@ -406,8 +392,8 @@ def district_delete(request, pk):
 #           Subdivision                         #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def subdivision_list(request):
     """List all active subdivisions, optionally filtered by district_code."""
     queryset = masters_model.Subdivision.objects.filter(is_active=True)
@@ -417,8 +403,8 @@ def subdivision_list(request):
     serializer = SubdivisionSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def subdivision_create(request):
     """Create a new subdivision."""
     serializer = SubdivisionSerializer(data=request.data, context={'request': request})
@@ -426,16 +412,16 @@ def subdivision_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def subdivision_detail(request, pk):
     """Retrieve an active subdivision instance."""
     subdivision = get_object_or_404(masters_model.Subdivision, pk=pk, is_active=True)
     serializer = SubdivisionSerializer(subdivision, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def subdivision_update(request, pk):
     """Update a subdivision instance."""
     subdivision = get_object_or_404(masters_model.Subdivision, pk=pk)
@@ -447,8 +433,8 @@ def subdivision_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def subdivision_delete(request, pk):
     """Deactivate a subdivision instance (soft delete)."""
     subdivision = get_object_or_404(masters_model.Subdivision, pk=pk)
@@ -469,8 +455,8 @@ def subdivision_delete(request, pk):
 #           Police Station                      #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def policestation_list(request):
     """List active police stations, optionally filtered by subdivision_code."""
     queryset = masters_model.PoliceStation.objects.filter(is_active=True)
@@ -480,8 +466,8 @@ def policestation_list(request):
     serializer = PoliceStationSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def policestation_create(request):
     """Create a new police station."""
     serializer = PoliceStationSerializer(data=request.data, context={'request': request})
@@ -489,16 +475,16 @@ def policestation_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def policestation_detail(request, pk):
     """Retrieve an active police station instance."""
     station = get_object_or_404(masters_model.PoliceStation, pk=pk, is_active=True)
     serializer = PoliceStationSerializer(station, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def policestation_update(request, pk):
     """Update a police station instance."""
     station = get_object_or_404(masters_model.PoliceStation, pk=pk)
@@ -510,8 +496,8 @@ def policestation_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def policestation_delete(request, pk):
     """Deactivate a police station instance (soft delete)."""
     station = get_object_or_404(masters_model.PoliceStation, pk=pk)
@@ -527,8 +513,8 @@ def policestation_delete(request, pk):
 #           License Subcategory                 #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_subcategory_list(request):
     """List all license subcategories, optionally filtered by ?category_id="""
     queryset = masters_model.LicenseSubcategory.objects.all()
@@ -538,8 +524,8 @@ def license_subcategory_list(request):
     serializer = LicenseSubcategorySerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def license_subcategory_create(request):
     """Create a new license subcategory."""
     serializer = LicenseSubcategorySerializer(data=request.data, context={'request': request})
@@ -547,16 +533,16 @@ def license_subcategory_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_subcategory_detail(request, pk):
     """Retrieve a license subcategory by primary key."""
     subcategory = get_object_or_404(masters_model.LicenseSubcategory, pk=pk)
     serializer = LicenseSubcategorySerializer(subcategory, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_subcategory_update(request, pk):
     """Update an existing license subcategory."""
     subcategory = get_object_or_404(masters_model.LicenseSubcategory, pk=pk)
@@ -568,8 +554,8 @@ def license_subcategory_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def license_subcategory_delete(request, pk):
     """Delete a license subcategory (hard delete)."""
     subcategory = get_object_or_404(masters_model.LicenseSubcategory, pk=pk)
@@ -579,8 +565,8 @@ def license_subcategory_delete(request, pk):
         status=status.HTTP_200_OK
     )
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_subcategory_toggle_active(request, pk):
     """Toggle is_active for a license subcategory."""
     subcategory = get_object_or_404(masters_model.LicenseSubcategory, pk=pk)
@@ -594,16 +580,16 @@ def license_subcategory_toggle_active(request, pk):
 #               License Title                   #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_title_list(request):
     """List all license titles."""
     queryset = masters_model.LicenseTitle.objects.all()
     serializer = LicenseTitleSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def license_title_create(request):
     """Create a new license title."""
     serializer = LicenseTitleSerializer(data=request.data, context={'request': request})
@@ -611,16 +597,16 @@ def license_title_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_title_detail(request, pk):
     """Retrieve a license title by primary key."""
     title = get_object_or_404(masters_model.LicenseTitle, pk=pk)
     serializer = LicenseTitleSerializer(title, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_title_update(request, pk):
     """Update a license title."""
     title = get_object_or_404(masters_model.LicenseTitle, pk=pk)
@@ -632,8 +618,8 @@ def license_title_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def license_title_delete(request, pk):
     """Delete a license title (hard delete)."""
     title = get_object_or_404(masters_model.LicenseTitle, pk=pk)
@@ -648,8 +634,8 @@ def license_title_delete(request, pk):
 #                   Road                        #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def road_list(request):
     """List all roads, optionally filtered by district_code."""
     queryset = masters_model.Road.objects.all()
@@ -659,8 +645,8 @@ def road_list(request):
     serializer = RoadSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def road_create(request):
     """Create a new road entry."""
     serializer = RoadSerializer(data=request.data, context={'request': request})
@@ -669,16 +655,16 @@ def road_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def road_detail(request, pk):
     """Retrieve a road by primary key."""
     road = get_object_or_404(masters_model.Road, pk=pk)
     serializer = RoadSerializer(road, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def road_update(request, pk):
     """Update a road entry."""
     road = get_object_or_404(masters_model.Road, pk=pk)
@@ -690,8 +676,8 @@ def road_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def road_delete(request, pk):
     """Delete a road entry."""
     road = get_object_or_404(masters_model.Road, pk=pk)
@@ -706,8 +692,8 @@ def road_delete(request, pk):
 #                   Location                    #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def location_list(request):
     """List all active locations, optionally filtered by district_code."""
     queryset = masters_model.Location.objects.filter(is_active=True)
@@ -717,8 +703,8 @@ def location_list(request):
     serializer = LocationSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def location_create(request):
     """Create a new location."""
     serializer = LocationSerializer(data=request.data, context={'request': request})
@@ -726,16 +712,16 @@ def location_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def location_detail(request, pk):
     """Retrieve an active location by primary key."""
     location = get_object_or_404(masters_model.Location, pk=pk, is_active=True)
     serializer = LocationSerializer(location, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def location_update(request, pk):
     """Update a location entry."""
     location = get_object_or_404(masters_model.Location, pk=pk)
@@ -747,8 +733,8 @@ def location_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def location_delete(request, pk):
     """Deactivate a location (soft delete)."""
     location = get_object_or_404(masters_model.Location, pk=pk)
@@ -764,8 +750,8 @@ def location_delete(request, pk):
 #               License Fee                     #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_fee_list(request):
     """List all active license fees, optionally filtered by category, subcategory, or location."""
     queryset = masters_model.LicenseFee.objects.filter(is_active=True)
@@ -781,8 +767,8 @@ def license_fee_list(request):
     serializer = LicenseFeeSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def license_fee_create(request):
     """Create a new license fee entry."""
     serializer = LicenseFeeSerializer(data=request.data, context={'request': request})
@@ -790,16 +776,16 @@ def license_fee_create(request):
     serializer.save(created_by=request.user)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def license_fee_detail(request, pk):
     """Retrieve an active license fee by primary key."""
     license_fee = get_object_or_404(masters_model.LicenseFee, pk=pk, is_active=True)
     serializer = LicenseFeeSerializer(license_fee, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def license_fee_update(request, pk):
     """Update a license fee entry."""
     license_fee = get_object_or_404(masters_model.LicenseFee, pk=pk)
@@ -811,8 +797,8 @@ def license_fee_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def license_fee_delete(request, pk):
     """Deactivate a license fee (soft delete)."""
     license_fee = get_object_or_404(masters_model.LicenseFee, pk=pk)
@@ -824,9 +810,9 @@ def license_fee_delete(request, pk):
     )
 
 
+@api_view(['GET'])
 @permission_classes([AllowAny])
 @authentication_classes([])
-@api_view(['GET'])
 def license_fee_lookup(request):
     """
     Look up a single active license fee by category, subcategory, and location.
@@ -864,10 +850,9 @@ def license_fee_lookup(request):
     serializer = LicenseFeeSerializer(fee, context={'request': request})
     return Response(serializer.data)
 
-
+@api_view(['GET'])
 @permission_classes([AllowAny])
 @authentication_classes([])
-@api_view(['GET'])
 def license_fee_available_categories(request):
     """
     Return only the LicenseCategory records that have at least one active
@@ -883,10 +868,9 @@ def license_fee_available_categories(request):
     serializer = LicenseCategorySerializer(categories, many=True)
     return Response(serializer.data)
 
-
+@api_view(['GET'])
 @permission_classes([AllowAny])
 @authentication_classes([])
-@api_view(['GET'])
 def license_fee_available_subcategories(request):
     """
     Return only the LicenseSubcategory records that have at least one active
@@ -912,10 +896,9 @@ def license_fee_available_subcategories(request):
     serializer = LicenseSubcategorySerializer(subcategories, many=True, context={'request': request})
     return Response(serializer.data)
 
-
+@api_view(['GET'])
 @permission_classes([AllowAny])
 @authentication_classes([])
-@api_view(['GET'])
 def license_fee_available_locations(request):
     """
     Return only the Location records that have at least one active license_fee
@@ -953,16 +936,16 @@ def license_fee_available_locations(request):
 #           Location Category                   #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def locationcategory_list(request):
     """List all active location categories."""
     queryset = masters_model.LocationCategory.objects.filter(is_active=True)
     serializer = LocationCategorySerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def locationcategory_create(request):
     """Create a new location category."""
     serializer = LocationCategorySerializer(data=request.data, context={'request': request})
@@ -970,16 +953,16 @@ def locationcategory_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def locationcategory_detail(request, pk):
     """Retrieve a location category instance."""
     category = get_object_or_404(masters_model.LocationCategory, pk=pk, is_active=True)
     serializer = LocationCategorySerializer(category, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def locationcategory_update(request, pk):
     """Update a location category instance."""
     category = get_object_or_404(masters_model.LocationCategory, pk=pk)
@@ -991,8 +974,8 @@ def locationcategory_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def locationcategory_delete(request, pk):
     """Deactivate a location category (soft delete)."""
     category = get_object_or_404(masters_model.LocationCategory, pk=pk)
@@ -1008,8 +991,8 @@ def locationcategory_delete(request, pk):
 #           Location Subcategory                #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def locationsubcategory_list(request):
     """List all active location subcategories, optionally filtered by category and subdivision."""
     queryset = masters_model.LocationSubcategory.objects.filter(is_active=True)
@@ -1022,8 +1005,8 @@ def locationsubcategory_list(request):
     serializer = LocationSubcategorySerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def locationsubcategory_create(request):
     """Create a new location subcategory."""
     serializer = LocationSubcategorySerializer(data=request.data, context={'request': request})
@@ -1031,16 +1014,16 @@ def locationsubcategory_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def locationsubcategory_detail(request, pk):
     """Retrieve a location subcategory instance."""
     subcategory = get_object_or_404(masters_model.LocationSubcategory, pk=pk, is_active=True)
     serializer = LocationSubcategorySerializer(subcategory, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def locationsubcategory_update(request, pk):
     """Update a location subcategory instance."""
     subcategory = get_object_or_404(masters_model.LocationSubcategory, pk=pk)
@@ -1052,8 +1035,8 @@ def locationsubcategory_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def locationsubcategory_delete(request, pk):
     """Deactivate a location subcategory (soft delete)."""
     subcategory = get_object_or_404(masters_model.LocationSubcategory, pk=pk)
@@ -1069,8 +1052,8 @@ def locationsubcategory_delete(request, pk):
 #           Ward                                #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def ward_list(request):
     """List all active wards, optionally filtered by location_code or subcategory_id."""
     queryset = masters_model.Ward.objects.filter(is_active=True)
@@ -1083,8 +1066,8 @@ def ward_list(request):
     serializer = WardSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def ward_create(request):
     """Create a new ward."""
     serializer = WardSerializer(data=request.data, context={'request': request})
@@ -1092,16 +1075,16 @@ def ward_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def ward_detail(request, pk):
     """Retrieve a ward instance."""
     ward = get_object_or_404(masters_model.Ward, pk=pk, is_active=True)
     serializer = WardSerializer(ward, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def ward_update(request, pk):
     """Update a ward instance."""
     ward = get_object_or_404(masters_model.Ward, pk=pk)
@@ -1113,8 +1096,8 @@ def ward_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def ward_delete(request, pk):
     """Deactivate a ward (soft delete)."""
     ward = get_object_or_404(masters_model.Ward, pk=pk)
@@ -1125,8 +1108,8 @@ def ward_delete(request, pk):
         status=status.HTTP_200_OK
     )
 
-@permission_classes([HasAppPermission('masters', 'read')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def renewal_application_config_detail(request):
     """Fetch the singleton RenewalApplicationConfig."""
     config, _ = masters_model.RenewalApplicationConfig.objects.get_or_create(
@@ -1136,8 +1119,8 @@ def renewal_application_config_detail(request):
     serializer = RenewalApplicationConfigSerializer(config)
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def renewal_application_config_update(request):
     """Update the singleton RenewalApplicationConfig."""
     config, _ = masters_model.RenewalApplicationConfig.objects.get_or_create(
@@ -1164,7 +1147,7 @@ def additional_charge_config_list(request):
     return Response(serializer.data)
 
 @api_view(['POST'])
-@permission_classes([HasAppPermission('masters', 'create')])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def additional_charge_config_create(request):
     serializer = AdditionalChargeConfigSerializer(data=request.data)
     if serializer.is_valid():
@@ -1247,7 +1230,7 @@ def whatscurrent_list(request):
 
 
 @api_view(['POST'])
-@permission_classes([HasAppPermission('masters', 'create')])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def whatscurrent_create(request):
     """Create a new WhatsCurrent item."""
     data = request.data.copy()
@@ -1299,8 +1282,8 @@ def whatscurrent_delete(request, pk):
 #           Block                               #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def block_list(request):
     """List all active blocks, optionally filtered by subcategory."""
     queryset = masters_model.Block.objects.filter(is_active=True)
@@ -1310,8 +1293,8 @@ def block_list(request):
     serializer = BlockSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def block_create(request):
     """Create a new block."""
     serializer = BlockSerializer(data=request.data, context={'request': request})
@@ -1319,16 +1302,16 @@ def block_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def block_detail(request, pk):
     """Retrieve a block instance."""
     block = get_object_or_404(masters_model.Block, pk=pk, is_active=True)
     serializer = BlockSerializer(block, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def block_update(request, pk):
     """Update a block instance."""
     block = get_object_or_404(masters_model.Block, pk=pk)
@@ -1340,8 +1323,8 @@ def block_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def block_delete(request, pk):
     """Deactivate a block (soft delete)."""
     block = get_object_or_404(masters_model.Block, pk=pk)
@@ -1357,8 +1340,8 @@ def block_delete(request, pk):
 #           Rural Ward                          #
 #################################################
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def rural_ward_list(request):
     """List all active rural wards, optionally filtered by block."""
     queryset = masters_model.RuralWard.objects.filter(is_active=True)
@@ -1368,8 +1351,8 @@ def rural_ward_list(request):
     serializer = RuralWardSerializer(queryset, many=True, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'create')])
 @api_view(['POST'])
+@permission_classes([IsMasterDataAdmin, HasAppPermission('masters', 'create')])
 def rural_ward_create(request):
     """Create a new rural ward."""
     serializer = RuralWardSerializer(data=request.data, context={'request': request})
@@ -1377,16 +1360,16 @@ def rural_ward_create(request):
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-@permission_classes([HasAppPermission('masters', 'view')])
 @api_view(['GET'])
+@permission_classes([HasAppPermission('masters', 'view')])
 def rural_ward_detail(request, pk):
     """Retrieve a rural ward instance."""
     ward = get_object_or_404(masters_model.RuralWard, pk=pk, is_active=True)
     serializer = RuralWardSerializer(ward, context={'request': request})
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'update')])
 @api_view(['PUT', 'PATCH'])
+@permission_classes([HasAppPermission('masters', 'update')])
 def rural_ward_update(request, pk):
     """Update a rural ward instance."""
     ward = get_object_or_404(masters_model.RuralWard, pk=pk)
@@ -1398,8 +1381,8 @@ def rural_ward_update(request, pk):
     serializer.save()
     return Response(serializer.data)
 
-@permission_classes([HasAppPermission('masters', 'delete')])
 @api_view(['DELETE'])
+@permission_classes([HasAppPermission('masters', 'delete')])
 def rural_ward_delete(request, pk):
     """Deactivate a rural ward (soft delete)."""
     ward = get_object_or_404(masters_model.RuralWard, pk=pk)
